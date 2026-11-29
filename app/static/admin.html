@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin Console - Advance Support Agent</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .kpi { background: var(--card); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .kpi .v { font-size: 34px; font-weight: 800; color: var(--navy); line-height: 1.1; }
+  .kpi .l { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .kpi.hl { background: linear-gradient(135deg, #0b1f3a, #1d4ed8); } .kpi.hl .v, .kpi.hl .l { color: #fff; }
+  .depts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .filters input[type=search] { min-width: 240px; }
+  #scrim { position: fixed; inset: 0; background: rgba(11,31,58,.45); display: none; z-index: 9; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: #fff; z-index: 10;
+    box-shadow: -8px 0 32px rgba(0,0,0,.25); transform: translateX(105%); transition: transform .2s; overflow-y: auto; padding: 22px; }
+  #drawer.open { transform: none; }
+  #drawer h3 { margin: 0 0 8px; font-size: 20px; }
+  .sec { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 700; }
+  .cmp { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .tip { background: #ecfdf5; border-radius: 10px; padding: 10px 12px; }
+  #reply { width: 100%; min-height: 170px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Advance Support Agent</h1>
+  <nav><a href="/">Employee portal</a><a href="/admin" class="active">Admin console</a></nav>
+  <span class="spacer"></span>
+  <span id="aiPill" class="pill">AI: checking...</span>
+  <button class="ghost" id="resetBtn">Reset Demo</button>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="card">
+    <h2>Priority queue</h2>
+    <div class="filters">
+      <select id="fDept"><option value="">All departments</option></select>
+      <select id="fStatus"><option value="">All statuses</option></select>
+      <input type="search" id="q" placeholder="Search incidents...">
+      <span class="muted" id="updated"></span>
+    </div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Priority</th><th>Incident</th><th class="hide-sm">AI summary</th><th>Department</th><th>Affected</th><th>Status</th><th>By</th><th>Age</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+</main>
+<div id="scrim"></div>
+<aside id="drawer"></aside>
+<script src="/static/common.js"></script>
+<script>
+const H = {"Content-Type": "application/json", "X-Role": "Admin"};
+let incidents = [], openId = null;
+$("fDept").insertAdjacentHTML("beforeend", opts(DEPTS));
+$("fStatus").insertAdjacentHTML("beforeend", STATUSES.map(s => `<option value="${s}">${label(s)}</option>`).join(""));
+
+async function loadStats() {
+  const res = await fetch("/api/stats"); if (!res.ok) return;
+  const s = await res.json();
+  const k = (v, l, cls = "") => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  $("kpis").innerHTML = k(s.open_incidents, "Open incidents") + k(s.total_complaints, "Complaints received")
+    + k(s.duplicates_merged, "Duplicates merged") + k(s.tickets_saved, "Tickets saved by AI grouping", "hl")
+    + k(s.avg_triage_ms + " ms", "Avg AI triage time") + k(s.auto_routed_pct + "%", "Auto-routed")
+    + `<div class="kpi"><div class="l">Incidents per department</div><div class="depts">${
+        Object.entries(s.incidents_by_department).map(([d, n]) => `<span class="badge d-${esc(d)}">${esc(d)}: ${n}</span>`).join("")}</div></div>`;
+}
+async function loadIncidents() {
+  const p = new URLSearchParams();
+  if ($("fDept").value) p.set("department", $("fDept").value);
+  if ($("fStatus").value) p.set("status", $("fStatus").value);
+  const res = await fetch("/api/incidents?" + p); if (!res.ok) return;
+  incidents = await res.json();
+  renderRows();
+  $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+}
+function renderRows() {
+  const q = $("q").value.trim().toLowerCase();
+  const list = incidents.filter(i => !q || (i.title + " " + i.summary + " " + i.department).toLowerCase().includes(q));
+  $("rows").innerHTML = list.map(i => `<tr class="click" data-id="${i.id}">
+    <td>${prioBadge(i.priority)}</td><td title="${esc(i.priority_reason || '')}"><b>${esc(i.title)}</b><div class="muted">#${i.id}${i.priority_reason ? " &middot; " + esc(i.priority_reason) : ""}</div></td>
+    <td class="hide-sm">${esc(i.summary || "-")}</td><td>${deptBadge(i.department)}</td>
+    <td><b>${i.affected_count}</b></td><td>${statusBadge(i.status)}</td><td>${byBadge(i.classified_by)}</td>
+    <td class="muted">${ago(i.created_at)}</td></tr>`).join("")
+    || `<tr><td colspan="8"><div class="empty">No incidents match. Quiet day, or submit one from the Employee portal.</div></td></tr>`;
+}
+async function refresh() { await Promise.all([loadStats(), loadIncidents()]); }
+
+async function openDrawer(id) {
+  const res = await fetch("/api/incidents/" + id); if (!res.ok) return;
+  const i = await res.json(); openId = id;
+  $("drawer").innerHTML = `<div class="row" style="justify-content:space-between"><span>${prioBadge(i.priority)} ${statusBadge(i.status)} ${deptBadge(i.department)}</span><button class="ghost" id="closeBtn">Close</button></div>
+    <h3>#${i.id} ${esc(i.title)}</h3>
+    <div class="muted">${i.affected_count} people affected, ${i.complaint_count} complaints, opened ${ago(i.created_at)}</div>
+    <div class="sec">Why this priority</div><div>${esc(i.priority_reason || "No reason recorded.")}</div>
+    <div class="sec">AI summary</div><div>${esc(i.summary || "No summary available.")}</div>
+    <div class="sec">AI-suggested resolution</div><div class="tip">${esc(i.suggested_fix || "No suggestion available.")}</div>
+    <div class="sec">Manage</div>
+    <div class="row"><label>Status <select id="dStatus">${STATUSES.map(s => `<option value="${s}"${s === i.status ? " selected" : ""}>${label(s)}</option>`).join("")}</select></label>
+    <label>Department <select id="dDept">${opts(DEPTS, i.department)}</select></label></div>
+    <div class="sec">Linked complaints</div>
+    ${i.complaints.map(c => `<div class="cmp"><b>${esc(c.user_name)}</b>${c.user_is_guest ? ` <span class="badge by-fallback">guest</span>` : ""} <span class="muted">${esc(c.user_role)} &middot; ${ago(c.created_at)}</span><div>${esc(c.text)}</div></div>`).join("")}
+    <div class="sec">Message to affected people</div>
+    <button id="draftBtn">Draft reply with AI</button>
+    <textarea id="reply" placeholder="The drafted message appears here. You can edit it." style="display:none"></textarea>`;
+  $("drawer").classList.add("open"); $("scrim").style.display = "block";
+  $("closeBtn").onclick = closeDrawer;
+  $("dStatus").onchange = () => patch(id, {status: $("dStatus").value});
+  $("dDept").onchange = () => patch(id, {department: $("dDept").value});
+  $("draftBtn").onclick = async () => {
+    $("draftBtn").disabled = true; $("draftBtn").textContent = "Drafting...";
+    const r = await fetch(`/api/incidents/${id}/draft-reply`, {method: "POST", headers: H});
+    if (r.ok) { const d = await r.json(); $("reply").style.display = ""; $("reply").value = d.reply;
+      $("draftBtn").textContent = d.generated_by === "llm" ? "Redraft with AI" : "Redraft (template fallback)"; }
+    else $("draftBtn").textContent = "Failed, retry";
+    $("draftBtn").disabled = false;
+  };
+}
+function closeDrawer() { openId = null; $("drawer").classList.remove("open"); $("scrim").style.display = "none"; }
+async function patch(id, body) {
+  await fetch("/api/incidents/" + id, {method: "PATCH", headers: H, body: JSON.stringify(body)});
+  await refresh();
+}
+$("rows").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr) openDrawer(+tr.dataset.id); };
+$("scrim").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+$("fDept").onchange = loadIncidents; $("fStatus").onchange = loadIncidents; $("q").oninput = renderRows;
+$("resetBtn").onclick = async () => {
+  if (!confirm("Reset the demo data?")) return;
+  $("resetBtn").disabled = true;
+  await fetch("/api/demo/reset", {method: "POST", headers: H});
+  $("resetBtn").disabled = false; closeDrawer(); refresh();
+};
+refresh();
+// The drawer is not re-rendered by the refresh, so an open dropdown or draft is never lost.
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

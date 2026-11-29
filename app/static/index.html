@@ -2,141 +2,142 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Advance Support Agent</title>
+<title>Employee Portal - Advance Support Agent</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #1f2933; }
-  header { background: #243b53; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 20px; margin: 0; }
-  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
-  section { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
-  h2 { margin: 0 0 12px; font-size: 16px; }
-  select, textarea, button { font: inherit; padding: 6px 8px; border: 1px solid #bcccdc; border-radius: 4px; }
-  textarea { width: 100%; box-sizing: border-box; min-height: 70px; margin: 8px 0; }
-  button { background: #2f6fed; color: #fff; border-color: #2f6fed; cursor: pointer; }
-  button.secondary { background: #fff; color: #243b53; border-color: #fff; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e4e7eb; }
-  th { background: #f0f4f8; }
-  .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-  .pill { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e4e7eb; }
-  .pill.llm { background: #d3f9d8; }
-  .pill.fallback { background: #fff3bf; }
-  .prio { font-weight: 700; }
-  #msg { margin-top: 8px; font-size: 13px; color: #486581; }
-  label { font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .ai { border-left: 6px solid #16a34a; }
+  .ai dl { display: grid; grid-template-columns: 150px 1fr; gap: 10px 14px; margin: 0; }
+  .ai dt { color: var(--muted); font-weight: 600; } .ai dd { margin: 0; }
+  .urg { display: inline-block; font-size: 28px; font-weight: 800; }
+  .bar { height: 8px; background: #e5eaf2; border-radius: 4px; width: 160px; display: inline-block; vertical-align: middle; margin-left: 10px; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg,#facc15,#dc2626); }
+  .score { display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; margin-bottom: 14px; }
+  .score .big { font-size: 56px; font-weight: 800; line-height: 1; color: var(--navy); }
+  .score .lbl { font-size: 12px; letter-spacing: .6px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .score .pos { font-size: 28px; font-weight: 800; color: #1d4ed8; }
+  .why { background: #f1f5f9; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+  .why .bd { color: var(--muted); margin-top: 4px; font-size: 14px; }
+  .tip { background: #ecfdf5; border-radius: 10px; padding: 10px 12px; }
+  .merge { background: #eff6ff; color: #1e40af; border-radius: 10px; padding: 10px 12px; font-weight: 600; }
+  .req { border-bottom: 1px solid var(--line); padding: 12px 0; } .req:last-child { border: 0; }
+  .req .t { font-weight: 600; margin-bottom: 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Advance Support Agent</h1>
-  <div>
-    <label><input type="checkbox" id="adminToggle"> Act as Admin</label>
-    <button class="secondary" id="resetBtn">Reset Demo</button>
-  </div>
+  <nav><a href="/" class="active">Employee portal</a><a href="/admin">Admin console</a></nav>
+  <span class="spacer"></span>
+  <span id="aiPill" class="pill">AI: checking...</span>
 </header>
 <main>
-  <section>
-    <h2>Submit a complaint</h2>
-    <select id="user"></select>
-    <textarea id="text" placeholder="Describe the problem..."></textarea>
-    <button id="submitBtn">Submit</button>
-    <div id="msg"></div>
-  </section>
-  <section>
-    <h2>Priority queue</h2>
-    <div class="filters">
-      <label>Department
-        <select id="fDept"><option value="">All</option></select>
-      </label>
-      <label>Status
-        <select id="fStatus"><option value="">All</option></select>
-      </label>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>How can we help?</h2>
+        <label class="muted">I am</label><br>
+        <select id="user"></select>
+        <div id="guestBox" style="display:none;margin-top:10px">
+          <input id="guestName" style="width:100%;box-sizing:border-box" maxlength="60" placeholder="Your name (optional)" style="margin-bottom:8px">
+          <input id="guestRole" style="width:100%;box-sizing:border-box" maxlength="80" placeholder="Your role or title (optional), e.g. Visitor, Head of Sales, CFO">
+        </div>
+        <textarea id="text" placeholder="Describe the problem in your own words..."></textarea>
+        <div class="chips" id="chips"></div>
+        <div class="row" style="margin-top:10px"><button id="submitBtn">Submit complaint</button><span id="msg" class="muted"></span></div>
+      </div>
+      <div class="card ai" id="aiCard" style="display:none"></div>
     </div>
-    <table>
-      <thead><tr><th>Priority</th><th>Title</th><th>Department</th><th>Status</th><th>Affected</th><th>Classified by</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </section>
+    <div class="card">
+      <h2>My requests</h2>
+      <div id="mine"><div class="empty">Pick who you are to see your requests.</div></div>
+    </div>
+  </div>
 </main>
+<script src="/static/common.js"></script>
 <script>
-const DEPTS = ["IT/Network", "HR", "Facilities", "Finance", "Admin"];
-const STATUSES = ["open", "in_progress", "resolved"];
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const opts = (list, sel) => list.map(v => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(v)}</option>`).join("");
-const isAdmin = () => $("adminToggle").checked;
-const headers = () => isAdmin() ? {"Content-Type": "application/json", "X-Role": "Admin"} : {"Content-Type": "application/json"};
-
-$("fDept").insertAdjacentHTML("beforeend", opts(DEPTS));
-$("fStatus").insertAdjacentHTML("beforeend", opts(STATUSES));
+const EXAMPLES = {
+  "Internet down": "The internet is down on my floor and nobody can get online",
+  "AC not working": "The AC in our office is not working and it is getting very hot",
+  "Salary not received": "I have not received my salary for this month",
+  "Laptop won't boot": "My laptop won't boot, it is stuck on a black screen"
+};
+$("chips").innerHTML = Object.keys(EXAMPLES).map(k => `<button type="button" class="chip" data-k="${esc(k)}">${esc(k)}</button>`).join("");
+$("chips").onclick = e => { const k = e.target.dataset.k; if (k) { $("text").value = EXAMPLES[k]; $("text").focus(); } };
 
 async function loadUsers() {
   const users = await (await fetch("/api/users")).json();
-  $("user").innerHTML = users.map(u => `<option value="${u.id}">${esc(u.name)} (${esc(u.role)}, ${esc(u.department)})</option>`).join("");
+  const keep = $("user").value;
+  $("user").innerHTML = `<option value="guest">Someone else / general complaint</option>` + users.map(u => `<option value="${u.id}">${esc(u.name)} (${esc(u.role)}, ${esc(u.department)})</option>`).join("");
+  if (keep) $("user").value = keep;
 }
-
-async function refresh() {
-  const p = new URLSearchParams();
-  if ($("fDept").value) p.set("department", $("fDept").value);
-  if ($("fStatus").value) p.set("status", $("fStatus").value);
-  const res = await fetch("/api/incidents?" + p);
+const GUEST_KEY = "guestComplaintIds";
+const guestIds = () => { try { return JSON.parse(localStorage.getItem(GUEST_KEY)) || []; } catch (e) { return []; } };
+function toggleGuest() { $("guestBox").style.display = $("user").value === "guest" ? "" : "none"; }
+async function loadMine() {
+  const id = $("user").value;
+  if (!id) return;
+  let res;
+  if (id === "guest") {
+    const ids = guestIds();
+    if (!ids.length) { $("mine").innerHTML = `<div class="empty">No requests yet. Submit your first complaint on the left.</div>`; return; }
+    res = await fetch(`/api/complaints?ids=${ids.join(",")}`);
+  } else res = await fetch(`/api/users/${id}/complaints`);
   if (!res.ok) return;
   const list = await res.json();
-  const admin = isAdmin();
-  $("rows").innerHTML = list.map(i => `<tr>
-    <td class="prio">${i.priority}</td>
-    <td>${esc(i.title)}</td>
-    <td>${admin ? `<select data-id="${i.id}" data-f="department">${opts(DEPTS, i.department)}</select>` : esc(i.department)}</td>
-    <td>${admin ? `<select data-id="${i.id}" data-f="status">${opts(STATUSES, i.status)}</select>` : esc(i.status)}</td>
-    <td>${i.affected_count}</td>
-    <td><span class="pill ${esc(i.classified_by)}">${esc(i.classified_by)}</span></td>
-  </tr>`).join("") || `<tr><td colspan="6">No incidents</td></tr>`;
+  $("mine").innerHTML = list.map(c => `<div class="req">
+    <div class="t">${esc(c.summary || c.text)}</div>
+    <div class="row">${deptBadge(c.department)} ${statusBadge(c.incident_status)}
+      <span class="muted">incident #${c.incident_id} &middot; ${c.affected_count} reporting &middot; ${ago(c.created_at)}</span></div>
+  </div>`).join("") || `<div class="empty">No requests yet. Submit your first complaint on the left.</div>`;
 }
-
-// Pause auto-refresh while an admin dropdown is focused so it does not snap shut.
-let editing = false;
-$("rows").addEventListener("focusin", e => { if (e.target.tagName === "SELECT") editing = true; });
-$("rows").addEventListener("focusout", () => { editing = false; });
-$("rows").addEventListener("change", async e => {
-  const t = e.target;
-  if (!t.dataset.id) return;
-  const res = await fetch("/api/incidents/" + t.dataset.id, {
-    method: "PATCH", headers: headers(), body: JSON.stringify({[t.dataset.f]: t.value})
-  });
-  if (!res.ok) $("msg").textContent = "Update failed: " + res.status;
-  editing = false;
-  refresh();
-});
-
+function breakdownText(b, n) {
+  const parts = [`${esc(b.role)} sender +${b.role_weight}`, `AI urgency ${b.urgency}/10`];
+  if (b.affected_bonus > 0) parts.push(`${n} people affected +${b.affected_bonus}`);
+  return parts.join(" &middot; ");
+}
+function showAnalysis(d, guestRole) {
+  const c = d.complaint, i = d.incident, n = i.affected_count;
+  const judged = d.role_source ? `<div class="why"><b>AI judged sender as:</b> ${esc(d.role_tier)}${guestRole ? ` (from '${esc(guestRole)}')` : ""}${d.role_source === "rules" ? ` <span class="muted">(by rules)</span>` : ""}</div>` : "";
+  $("aiCard").style.display = "";
+  $("aiCard").innerHTML = `<h2>AI analysis ${byBadge(c.classified_by)}</h2>
+    <div class="score">
+      <div><div class="lbl">Priority score</div><div class="big">${i.priority}</div></div>
+      <div><div class="lbl">Queue position</div><div class="pos">#${d.queue_position} of ${d.open_count} open incidents</div></div>
+    </div>
+    ${judged}
+    <div class="why"><b>Why this priority:</b> ${esc(d.priority_reason || "-")}<div class="bd">${breakdownText(d.priority_breakdown, n)}</div></div>
+    <dl>
+    <dt>Department</dt><dd>${deptBadge(c.department)}</dd>
+    <dt>Urgency</dt><dd><span class="muted">${c.urgency} / 10</span><span class="bar"><i style="width:${c.urgency * 10}%"></i></span></dd>
+    <dt>Summary</dt><dd>${esc(c.summary)}</dd>
+    <dt>Suggested first fix</dt><dd><div class="tip">${esc(c.suggested_fix)}</div></dd>
+    <dt>Incident</dt><dd>#${i.id} ${statusBadge(i.status)} ${d.merged ? `<div class="merge" style="margin-top:8px">Merged into an existing incident. You're one of ${n} people reporting this.</div>` : `<span class="muted">New incident created.</span>`}</dd>
+  </dl>`;
+}
 $("submitBtn").onclick = async () => {
   const text = $("text").value.trim();
-  if (!text) { $("msg").textContent = "Please enter a description."; return; }
-  const res = await fetch("/api/complaints", {
-    method: "POST", headers: headers(), body: JSON.stringify({user_id: +$("user").value, text})
-  });
-  if (res.ok) {
+  if (!text) { $("msg").textContent = "Please describe the problem first."; return; }
+  $("submitBtn").disabled = true; $("msg").textContent = "AI is analysing your request...";
+  try {
+    const guest = $("user").value === "guest";
+    const payload = guest ? {guest_name: $("guestName").value.trim(), guest_role: $("guestRole").value.trim(), text}
+                          : {user_id: +$("user").value, text};
+    const res = await fetch("/api/complaints", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)});
+    if (!res.ok) throw new Error(res.status);
     const d = await res.json();
-    $("msg").textContent = `Filed under incident #${d.incident.id} (${d.incident.department}, priority ${d.incident.priority}, ${d.incident.affected_count} affected).`;
-    $("text").value = "";
-  } else $("msg").textContent = "Submit failed: " + res.status;
-  refresh();
+    if (guest) localStorage.setItem(GUEST_KEY, JSON.stringify([...guestIds(), d.complaint.id].slice(-50)));
+    showAnalysis(d, guest ? payload.guest_role : ""); $("text").value = ""; $("msg").textContent = `Analysed in ${d.complaint.triage_ms} ms.`;
+  } catch (e) { $("msg").textContent = "Submit failed: " + e.message; }
+  $("submitBtn").disabled = false;
+  loadMine();
 };
-
-$("resetBtn").onclick = async () => {
-  if (!isAdmin()) { $("msg").textContent = "Turn on 'Act as Admin' to reset the demo."; return; }
-  const res = await fetch("/api/demo/reset", {method: "POST", headers: headers()});
-  $("msg").textContent = res.ok ? "Demo reset." : "Reset failed: " + res.status;
-  await loadUsers();
-  refresh();
-};
-
-$("adminToggle").onchange = refresh;
-$("fDept").onchange = refresh;
-$("fStatus").onchange = refresh;
-
-loadUsers().then(refresh);
-setInterval(() => { if (!editing) refresh(); }, 5000);
+$("user").onchange = () => { toggleGuest(); loadMine(); };
+loadUsers().then(() => { toggleGuest(); loadMine(); });
+setInterval(loadMine, 5000);
 </script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 STOPWORDS = {
@@ -27,15 +28,22 @@ def similar(new_text: str, existing_text: str) -> bool:
     return jaccard(a, b) >= THRESHOLD or bool(a & b & STRONG_KEYWORDS)
 
 
-def find_incident(conn, department: str, text: str, now: datetime | None = None):
-    """Return the id of a matching open/in_progress incident, or None."""
-    now = now or datetime.now(timezone.utc)
+def _open_incidents(conn, department: str, now: datetime):
     cutoff = (now - WINDOW).isoformat()
-    rows = conn.execute(
+    return conn.execute(
         "SELECT id, title FROM incidents WHERE department=? AND status!='resolved' "
         "AND created_at>=? ORDER BY priority DESC, id",
         (department, cutoff),
     ).fetchall()
+
+
+def find_incident(conn, department: str, text: str, now: datetime | None = None,
+                  deadline: float | None = None):
+    """Return the id of a matching open/in_progress incident, or None.
+    Rules first. If none match and `deadline` (time.monotonic()) is given, ask the LLM
+    about at most 5 candidates inside what is left of that budget."""
+    now = now or datetime.now(timezone.utc)
+    rows = _open_incidents(conn, department, now)
     for inc in rows:
         candidates = [inc["title"]] + [
             r["text"]
@@ -43,4 +51,7 @@ def find_incident(conn, department: str, text: str, now: datetime | None = None)
         ]
         if any(similar(text, c) for c in candidates):
             return inc["id"]
+    if deadline is not None and rows and deadline - time.monotonic() > 1.0:
+        from . import llm  # local import: grouping stays usable without network code
+        return llm.same_incident(text, [dict(r) for r in rows[:5]], deadline)
     return None
