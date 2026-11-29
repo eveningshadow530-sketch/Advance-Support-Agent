@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Advance Support Agent</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #1f2933; }
+  header { background: #243b53; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 20px; margin: 0; }
+  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  section { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  select, textarea, button { font: inherit; padding: 6px 8px; border: 1px solid #bcccdc; border-radius: 4px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 70px; margin: 8px 0; }
+  button { background: #2f6fed; color: #fff; border-color: #2f6fed; cursor: pointer; }
+  button.secondary { background: #fff; color: #243b53; border-color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e4e7eb; }
+  th { background: #f0f4f8; }
+  .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .pill { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e4e7eb; }
+  .pill.llm { background: #d3f9d8; }
+  .pill.fallback { background: #fff3bf; }
+  .prio { font-weight: 700; }
+  #msg { margin-top: 8px; font-size: 13px; color: #486581; }
+  label { font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Advance Support Agent</h1>
+  <div>
+    <label><input type="checkbox" id="adminToggle"> Act as Admin</label>
+    <button class="secondary" id="resetBtn">Reset Demo</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Submit a complaint</h2>
+    <select id="user"></select>
+    <textarea id="text" placeholder="Describe the problem..."></textarea>
+    <button id="submitBtn">Submit</button>
+    <div id="msg"></div>
+  </section>
+  <section>
+    <h2>Priority queue</h2>
+    <div class="filters">
+      <label>Department
+        <select id="fDept"><option value="">All</option></select>
+      </label>
+      <label>Status
+        <select id="fStatus"><option value="">All</option></select>
+      </label>
+    </div>
+    <table>
+      <thead><tr><th>Priority</th><th>Title</th><th>Department</th><th>Status</th><th>Affected</th><th>Classified by</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const DEPTS = ["IT/Network", "HR", "Facilities", "Finance", "Admin"];
+const STATUSES = ["open", "in_progress", "resolved"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const opts = (list, sel) => list.map(v => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(v)}</option>`).join("");
+const isAdmin = () => $("adminToggle").checked;
+const headers = () => isAdmin() ? {"Content-Type": "application/json", "X-Role": "Admin"} : {"Content-Type": "application/json"};
+
+$("fDept").insertAdjacentHTML("beforeend", opts(DEPTS));
+$("fStatus").insertAdjacentHTML("beforeend", opts(STATUSES));
+
+async function loadUsers() {
+  const users = await (await fetch("/api/users")).json();
+  $("user").innerHTML = users.map(u => `<option value="${u.id}">${esc(u.name)} (${esc(u.role)}, ${esc(u.department)})</option>`).join("");
+}
+
+async function refresh() {
+  const p = new URLSearchParams();
+  if ($("fDept").value) p.set("department", $("fDept").value);
+  if ($("fStatus").value) p.set("status", $("fStatus").value);
+  const res = await fetch("/api/incidents?" + p);
+  if (!res.ok) return;
+  const list = await res.json();
+  const admin = isAdmin();
+  $("rows").innerHTML = list.map(i => `<tr>
+    <td class="prio">${i.priority}</td>
+    <td>${esc(i.title)}</td>
+    <td>${admin ? `<select data-id="${i.id}" data-f="department">${opts(DEPTS, i.department)}</select>` : esc(i.department)}</td>
+    <td>${admin ? `<select data-id="${i.id}" data-f="status">${opts(STATUSES, i.status)}</select>` : esc(i.status)}</td>
+    <td>${i.affected_count}</td>
+    <td><span class="pill ${esc(i.classified_by)}">${esc(i.classified_by)}</span></td>
+  </tr>`).join("") || `<tr><td colspan="6">No incidents</td></tr>`;
+}
+
+// Pause auto-refresh while an admin dropdown is focused so it does not snap shut.
+let editing = false;
+$("rows").addEventListener("focusin", e => { if (e.target.tagName === "SELECT") editing = true; });
+$("rows").addEventListener("focusout", () => { editing = false; });
+$("rows").addEventListener("change", async e => {
+  const t = e.target;
+  if (!t.dataset.id) return;
+  const res = await fetch("/api/incidents/" + t.dataset.id, {
+    method: "PATCH", headers: headers(), body: JSON.stringify({[t.dataset.f]: t.value})
+  });
+  if (!res.ok) $("msg").textContent = "Update failed: " + res.status;
+  editing = false;
+  refresh();
+});
+
+$("submitBtn").onclick = async () => {
+  const text = $("text").value.trim();
+  if (!text) { $("msg").textContent = "Please enter a description."; return; }
+  const res = await fetch("/api/complaints", {
+    method: "POST", headers: headers(), body: JSON.stringify({user_id: +$("user").value, text})
+  });
+  if (res.ok) {
+    const d = await res.json();
+    $("msg").textContent = `Filed under incident #${d.incident.id} (${d.incident.department}, priority ${d.incident.priority}, ${d.incident.affected_count} affected).`;
+    $("text").value = "";
+  } else $("msg").textContent = "Submit failed: " + res.status;
+  refresh();
+};
+
+$("resetBtn").onclick = async () => {
+  if (!isAdmin()) { $("msg").textContent = "Turn on 'Act as Admin' to reset the demo."; return; }
+  const res = await fetch("/api/demo/reset", {method: "POST", headers: headers()});
+  $("msg").textContent = res.ok ? "Demo reset." : "Reset failed: " + res.status;
+  await loadUsers();
+  refresh();
+};
+
+$("adminToggle").onchange = refresh;
+$("fDept").onchange = refresh;
+$("fStatus").onchange = refresh;
+
+loadUsers().then(refresh);
+setInterval(() => { if (!editing) refresh(); }, 5000);
+</script>
+</body>
+</html>
